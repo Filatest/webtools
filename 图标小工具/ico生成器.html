@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高级 ICO 图标转换器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 透明背景的棋盘格效果 */
+        .transparent-bg {
+            background-image: linear-gradient(45deg, #e5e7eb 25%, transparent 25%), 
+                              linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), 
+                              linear-gradient(45deg, transparent 75%, #e5e7eb 75%), 
+                              linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            background-color: white;
+        }
+        .range-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #3b82f6;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+
+    <!-- 导航栏 -->
+    <nav class="bg-white shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <svg class="w-8 h-8 text-blue-600 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    <h1 class="text-xl font-bold text-slate-900">ICO 转换大师</h1>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 主内容区 -->
+    <main class="flex-grow max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
+        
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- 左侧：设置与预览 -->
+            <div class="lg:col-span-2 space-y-6">
+                
+                <!-- 上传区域 -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                    <h2 class="text-lg font-semibold mb-4">1. 选择图像</h2>
+                    <div id="dropZone" class="border-2 border-dashed border-blue-300 rounded-lg p-8 text-center hover:bg-blue-50 transition-colors cursor-pointer">
+                        <input type="file" id="fileInput" class="hidden" accept="image/png, image/jpeg, image/bmp, image/webp">
+                        <div class="space-y-2">
+                            <svg class="mx-auto h-12 w-12 text-blue-400" stroke="currentColor" fill="none" viewBox="0 0 48 48"><path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                            <div class="text-sm text-slate-600">
+                                <span class="font-medium text-blue-600">点击上传</span> 或拖拽文件到这里
+                            </div>
+                            <p class="text-xs text-slate-400">支持 PNG, JPG, WEBP (建议正方形，小于 5MB)</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 高级编辑选项 -->
+                <div id="editorSection" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 opacity-50 pointer-events-none transition-opacity">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-semibold">2. 编辑与调整</h2>
+                        <span class="text-xs bg-blue-100 text-blue-800 py-1 px-2 rounded-full">实时预览</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- 去除背景 -->
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between">
+                                <label class="text-sm font-medium text-slate-700">自动去除白色背景</label>
+                                <input type="checkbox" id="removeBgToggle" class="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500">
+                            </div>
+                            <div class="space-y-1">
+                                <div class="flex justify-between text-xs text-slate-500">
+                                    <span>去背容差值</span>
+                                    <span id="toleranceValue">15%</span>
+                                </div>
+                                <input type="range" id="toleranceSlider" min="1" max="100" value="15" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer range-slider" disabled>
+                            </div>
+                        </div>
+
+                        <!-- 图标位置/缩放 -->
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between">
+                                <label class="text-sm font-medium text-slate-700">图标缩放 (留白)</label>
+                            </div>
+                            <div class="space-y-1">
+                                <div class="flex justify-between text-xs text-slate-500">
+                                    <span>大小</span>
+                                    <span id="scaleValue">100%</span>
+                                </div>
+                                <input type="range" id="scaleSlider" min="50" max="100" value="100" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer range-slider">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 主预览窗口 -->
+                    <div class="mt-6 flex flex-col items-center">
+                        <p class="text-sm text-slate-500 mb-2">256px 预览 (最终效果)</p>
+                        <div class="w-48 h-48 rounded-lg border border-slate-300 shadow-inner transparent-bg flex items-center justify-center overflow-hidden">
+                            <canvas id="previewCanvas" width="256" height="256" class="max-w-full max-h-full"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧：输出设置 -->
+            <div class="lg:col-span-1 space-y-6">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 sticky top-6">
+                    <h2 class="text-lg font-semibold mb-4">3. 输出设置</h2>
+                    
+                    <!-- 尺寸选择 -->
+                    <div class="mb-6">
+                        <label class="block text-sm font-medium text-slate-700 mb-2">包含尺寸 (多分辨率)</label>
+                        <div class="space-y-2">
+                            <label class="flex items-center space-x-3">
+                                <input type="checkbox" class="size-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded" value="16" checked>
+                                <span class="text-slate-700">16x16 <span class="text-xs text-slate-400">(浏览器标签)</span></span>
+                            </label>
+                            <label class="flex items-center space-x-3">
+                                <input type="checkbox" class="size-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded" value="32" checked>
+                                <span class="text-slate-700">32x32 <span class="text-xs text-slate-400">(任务栏)</span></span>
+                            </label>
+                            <label class="flex items-center space-x-3">
+                                <input type="checkbox" class="size-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded" value="48" checked>
+                                <span class="text-slate-700">48x48 <span class="text-xs text-slate-400">(桌面图标)</span></span>
+                            </label>
+                            <label class="flex items-center space-x-3">
+                                <input type="checkbox" class="size-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded" value="64">
+                                <span class="text-slate-700">64x64</span>
+                            </label>
+                            <label class="flex items-center space-x-3">
+                                <input type="checkbox" class="size-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded" value="128">
+                                <span class="text-slate-700">128x128</span>
+                            </label>
+                            <label class="flex items-center space-x-3">
+                                <input type="checkbox" class="size-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded" value="256" checked>
+                                <span class="text-slate-700">256x256 <span class="text-xs text-slate-400">(高清)</span></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 转换按钮 -->
+                    <button id="convertBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200 flex items-center justify-center disabled:bg-slate-300 disabled:cursor-not-allowed" disabled>
+                        <span id="btnText">生成 ICO 文件</span>
+                        <svg id="btnIcon" class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    </button>
+                    
+                    <div class="mt-4 text-xs text-slate-400 text-center">
+                        文件处理完全在本地浏览器进行，不会上传到服务器，保护您的隐私。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // DOM 元素
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const editorSection = document.getElementById('editorSection');
+        const previewCanvas = document.getElementById('previewCanvas');
+        const ctx = previewCanvas.getContext('2d', { willReadFrequently: true });
+        
+        // 控件
+        const removeBgToggle = document.getElementById('removeBgToggle');
+        const toleranceSlider = document.getElementById('toleranceSlider');
+        const toleranceValue = document.getElementById('toleranceValue');
+        const scaleSlider = document.getElementById('scaleSlider');
+        const scaleValue = document.getElementById('scaleValue');
+        const convertBtn = document.getElementById('convertBtn');
+        const sizeCheckboxes = document.querySelectorAll('.size-checkbox');
+
+        // 状态
+        let originalImage = null;
+
+        // 事件监听
+        dropZone.addEventListener('click', () => fileInput.click());
+        
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('bg-blue-50', 'border-blue-400');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('bg-blue-50', 'border-blue-400');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('bg-blue-50', 'border-blue-400');
+            if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) handleFile(e.target.files[0]);
+        });
+
+        removeBgToggle.addEventListener('change', (e) => {
+            toleranceSlider.disabled = !e.target.checked;
+            updatePreview();
+        });
+
+        toleranceSlider.addEventListener('input', (e) => {
+            toleranceValue.textContent = e.target.value + '%';
+            updatePreview();
+        });
+
+        scaleSlider.addEventListener('input', (e) => {
+            scaleValue.textContent = e.target.value + '%';
+            updatePreview();
+        });
+
+        convertBtn.addEventListener('click', generateICO);
+
+        // 处理文件加载
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                alert('请上传图片文件');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                originalImage = new Image();
+                originalImage.onload = () => {
+                    // 激活编辑器
+                    editorSection.classList.remove('opacity-50', 'pointer-events-none');
+                    editorSection.classList.add('opacity-100');
+                    convertBtn.disabled = false;
+                    updatePreview();
+                };
+                originalImage.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // 核心逻辑：更新预览（去背景 + 缩放）
+        function updatePreview() {
+            if (!originalImage) return;
+
+            const width = previewCanvas.width;
+            const height = previewCanvas.height;
+
+            // 1. 清空画布
+            ctx.clearRect(0, 0, width, height);
+
+            // 2. 计算缩放
+            const scalePercent = parseInt(scaleSlider.value) / 100;
+            const drawWidth = width * scalePercent;
+            const drawHeight = height * scalePercent;
+            const offsetX = (width - drawWidth) / 2;
+            const offsetY = (height - drawHeight) / 2;
+
+            // 3. 绘制图像
+            ctx.drawImage(originalImage, offsetX, offsetY, drawWidth, drawHeight);
+
+            // 4. 处理去背景
+            if (removeBgToggle.checked) {
+                removeWhiteBackground();
+            }
+        }
+
+        // 像素级操作：去除白色背景
+        function removeWhiteBackground() {
+            const width = previewCanvas.width;
+            const height = previewCanvas.height;
+            const imageData = ctx.getImageData(0, 0, width, height);
+            const data = imageData.data;
+            const tolerance = parseInt(toleranceSlider.value);
+            const threshold = 255 - (255 * (tolerance / 100)); // 容差计算
+
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                const a = data[i + 3];
+
+                // 如果透明度本身就很低，忽略
+                if (a === 0) continue;
+
+                // 如果 RGB 都高于阈值（接近白色）
+                if (r >= threshold && g >= threshold && b >= threshold) {
+                    data[i + 3] = 0; // 设置为完全透明
+                }
+            }
+            ctx.putImageData(imageData, 0, 0);
+        }
+
+        // 获取特定尺寸的 PNG Blob
+        async function getPngBlob(size) {
+            // 创建临时 Canvas
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const tempCtx = canvas.getContext('2d');
+
+            // 使用预览 Canvas（已经处理过去背）的内容绘制到小尺寸上
+            // 为了质量更好，我们应该重新计算而不是直接 drawImage(previewCanvas)
+            // 但是为了保持去背逻辑一致性，最简单的方法是复用逻辑
+            
+            // 为了高质量缩放，我们先重新执行一遍主逻辑在临时 Canvas 上
+            const scalePercent = parseInt(scaleSlider.value) / 100;
+            const drawWidth = size * scalePercent;
+            const drawHeight = size * scalePercent;
+            const offsetX = (size - drawWidth) / 2;
+            const offsetY = (size - drawHeight) / 2;
+
+            // 绘制原始图
+            tempCtx.drawImage(originalImage, offsetX, offsetY, drawWidth, drawHeight);
+
+            // 如果需要去背
+            if (removeBgToggle.checked) {
+                const imgData = tempCtx.getImageData(0, 0, size, size);
+                const data = imgData.data;
+                const tolerance = parseInt(toleranceSlider.value);
+                const threshold = 255 - (255 * (tolerance / 100));
+                
+                for (let i = 0; i < data.length; i += 4) {
+                    if (data[i] >= threshold && data[i+1] >= threshold && data[i+2] >= threshold) {
+                        data[i+3] = 0;
+                    }
+                }
+                tempCtx.putImageData(imgData, 0, 0);
+            }
+
+            return new Promise(resolve => {
+                canvas.toBlob(resolve, 'image/png');
+            });
+        }
+
+        // 生成 ICO 二进制文件
+        async function generateICO() {
+            const btnText = document.getElementById('btnText');
+            const originalText = btnText.textContent;
+            btnText.textContent = '处理中...';
+            convertBtn.disabled = true;
+
+            try {
+                // 获取选中的尺寸
+                const sizes = Array.from(sizeCheckboxes)
+                    .filter(cb => cb.checked)
+                    .map(cb => parseInt(cb.value));
+                
+                if (sizes.length === 0) {
+                    alert('请至少选择一个输出尺寸');
+                    return;
+                }
+
+                // 1. 生成所有尺寸的 PNG Blob
+                const images = [];
+                for (const size of sizes) {
+                    const blob = await getPngBlob(size);
+                    const arrayBuffer = await blob.arrayBuffer();
+                    images.push({
+                        width: size,
+                        height: size,
+                        data: new Uint8Array(arrayBuffer)
+                    });
+                }
+
+                // 2. 计算文件头和偏移量
+                const headerSize = 6;
+                const directorySize = 16;
+                let offset = headerSize + (images.length * directorySize);
+
+                const header = new Uint8Array(headerSize);
+                const view = new DataView(header.buffer);
+                view.setUint16(0, 0, true); // Reserved
+                view.setUint16(2, 1, true); // Type (1 = ICO)
+                view.setUint16(4, images.length, true); // Count
+
+                // 3. 构建目录和数据
+                const directories = [];
+                const imageDataArray = [];
+
+                for (const img of images) {
+                    const dir = new Uint8Array(directorySize);
+                    const dirView = new DataView(dir.buffer);
+                    
+                    const w = img.width >= 256 ? 0 : img.width;
+                    const h = img.height >= 256 ? 0 : img.height;
+
+                    dirView.setUint8(0, w);      // Width
+                    dirView.setUint8(1, h);      // Height
+                    dirView.setUint8(2, 0);      // Palette count (0 for true color)
+                    dirView.setUint8(3, 0);      // Reserved
+                    dirView.setUint16(4, 1, true); // Color planes
+                    dirView.setUint16(6, 32, true); // Bits per pixel
+                    dirView.setUint32(8, img.data.length, true); // Size of image data
+                    dirView.setUint32(12, offset, true); // Offset
+
+                    directories.push(dir);
+                    imageDataArray.push(img.data);
+                    
+                    offset += img.data.length;
+                }
+
+                // 4. 合并所有部分
+                const finalBlob = new Blob([header, ...directories, ...imageDataArray], { type: 'image/x-icon' });
+
+                // 5. 下载
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(finalBlob);
+                link.download = 'converted_icon.ico';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+            } catch (e) {
+                console.error(e);
+                alert('生成失败，请重试');
+            } finally {
+                btnText.textContent = originalText;
+                convertBtn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

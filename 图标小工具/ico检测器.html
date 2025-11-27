@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>本地 ICO 文件深度检测器</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入图标库 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body {
+            background-color: #f8f9fa;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+        .drop-zone {
+            transition: all 0.3s ease;
+            border: 2px dashed #cbd5e1;
+        }
+        .drop-zone.active {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="text-gray-800 min-h-screen flex flex-col">
+
+    <!-- 头部 -->
+    <header class="bg-white shadow-sm py-6">
+        <div class="container mx-auto px-4 text-center">
+            <h1 class="text-3xl font-bold text-gray-900 mb-2">ICO 文件深度检测器</h1>
+            <p class="text-gray-500">本地上传 .ico 文件，分析内部多分辨率结构与兼容性</p>
+        </div>
+    </header>
+
+    <!-- 主体内容 -->
+    <main class="container mx-auto px-4 py-10 flex-grow">
+        
+        <!-- 上传区域 -->
+        <div class="max-w-3xl mx-auto bg-white rounded-xl shadow-lg p-8 mb-8">
+            <div id="dropZone" class="drop-zone rounded-lg p-10 text-center cursor-pointer relative">
+                <input type="file" id="fileInput" accept=".ico" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                <div class="pointer-events-none">
+                    <i class="fas fa-cloud-upload-alt text-5xl text-blue-500 mb-4"></i>
+                    <h3 class="text-xl font-semibold mb-2">点击或拖拽 .ico 文件到此处</h3>
+                    <p class="text-sm text-gray-400">支持解析标准 Windows Icon 格式</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 结果展示区域 (默认隐藏) -->
+        <div id="resultArea" class="max-w-4xl mx-auto hidden fade-in">
+            
+            <!-- 概览卡片 -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="bg-white p-6 rounded-lg shadow hover:shadow-md transition">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="font-semibold text-gray-600">包含图标数</h3>
+                        <i class="fas fa-layer-group text-blue-500"></i>
+                    </div>
+                    <p class="text-3xl font-bold" id="iconCount">0</p>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow hover:shadow-md transition">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="font-semibold text-gray-600">文件大小</h3>
+                        <i class="fas fa-file-code text-green-500"></i>
+                    </div>
+                    <p class="text-3xl font-bold" id="fileSize">0 KB</p>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow hover:shadow-md transition">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="font-semibold text-gray-600">预览</h3>
+                        <i class="fas fa-eye text-purple-500"></i>
+                    </div>
+                    <div class="flex justify-center items-center h-10">
+                        <img id="previewImg" src="" alt="preview" class="max-h-10 w-auto">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 详细列表 -->
+            <div class="bg-white rounded-lg shadow overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex justify-between items-center">
+                    <h3 class="text-lg font-bold text-gray-800">分辨率详细列表</h3>
+                    <span id="statusBadge" class="px-3 py-1 text-xs font-semibold rounded-full bg-gray-200 text-gray-700">待检测</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-left text-sm whitespace-nowrap">
+                        <thead class="uppercase tracking-wider border-b-2 border-gray-200 bg-gray-100">
+                            <tr>
+                                <th scope="col" class="px-6 py-4">尺寸 (宽 x 高)</th>
+                                <th scope="col" class="px-6 py-4">色彩深度 (Bit Depth)</th>
+                                <th scope="col" class="px-6 py-4">数据大小 (Bytes)</th>
+                                <th scope="col" class="px-6 py-4">格式评价</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detailsTableBody" class="text-gray-700">
+                            <!-- JS 插入行 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 建议部分 -->
+            <div class="mt-8 bg-blue-50 border-l-4 border-blue-500 p-4 rounded">
+                <div class="flex">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-info-circle text-blue-500"></i>
+                    </div>
+                    <div class="ml-3">
+                        <h3 class="text-sm font-medium text-blue-800">最佳实践建议</h3>
+                        <div class="mt-2 text-sm text-blue-700" id="suggestionBox">
+                            <!-- 建议内容 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <footer class="bg-white border-t mt-auto py-6">
+        <div class="container mx-auto text-center text-gray-400 text-sm">
+            <p>ICO Detector Tool - 纯前端解析，文件不会上传至服务器</p>
+        </div>
+    </footer>
+
+    <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const resultArea = document.getElementById('resultArea');
+        const detailsTableBody = document.getElementById('detailsTableBody');
+
+        // 拖拽效果处理
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, highlight, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, unhighlight, false);
+        });
+
+        function highlight(e) {
+            dropZone.classList.add('active');
+        }
+
+        function unhighlight(e) {
+            dropZone.classList.remove('active');
+        }
+
+        dropZone.addEventListener('drop', handleDrop, false);
+        fileInput.addEventListener('change', handleFiles, false);
+
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            handleFiles({ target: { files: files } });
+        }
+
+        function handleFiles(e) {
+            const file = e.target.files[0];
+            if (file && file.name.toLowerCase().endsWith('.ico')) {
+                processIco(file);
+            } else {
+                alert('请上传有效的 .ico 文件');
+            }
+        }
+
+        // 核心解析逻辑
+        function processIco(file) {
+            const reader = new FileReader();
+            
+            // 设置预览图
+            const objectUrl = URL.createObjectURL(file);
+            document.getElementById('previewImg').src = objectUrl;
+            document.getElementById('fileSize').innerText = (file.size / 1024).toFixed(2) + ' KB';
+
+            reader.onload = function(e) {
+                const buffer = e.target.result;
+                const dataView = new DataView(buffer);
+                
+                // 1. 解析 ICO Header (6字节)
+                // 偏移 0-1: 保留位 (必须为0)
+                // 偏移 2-3: 类型 (1=ICO, 2=CUR)
+                // 偏移 4-5: 图片数量
+                
+                const reserved = dataView.getUint16(0, true); // Little Endian
+                const type = dataView.getUint16(2, true);
+                const count = dataView.getUint16(4, true);
+
+                if (reserved !== 0 || type !== 1) {
+                    alert("这不是一个标准的 ICO 文件格式");
+                    return;
+                }
+
+                document.getElementById('iconCount').innerText = count;
+
+                // 2. 解析 Directory Entry
+                // 每个 Entry 16字节
+                let entries = [];
+                let sizesFound = new Set();
+
+                for (let i = 0; i < count; i++) {
+                    const offset = 6 + (i * 16);
+                    
+                    let width = dataView.getUint8(offset);
+                    let height = dataView.getUint8(offset + 1);
+                    const colorCount = dataView.getUint8(offset + 2);
+                    const reservedDir = dataView.getUint8(offset + 3);
+                    const planes = dataView.getUint16(offset + 4, true);
+                    const bitCount = dataView.getUint16(offset + 6, true); // bpp
+                    const bytesInRes = dataView.getUint32(offset + 8, true);
+                    const imageOffset = dataView.getUint32(offset + 12, true);
+
+                    // 特殊处理：0 表示 256px
+                    const displayWidth = width === 0 ? 256 : width;
+                    const displayHeight = height === 0 ? 256 : height;
+
+                    entries.push({
+                        width: displayWidth,
+                        height: displayHeight,
+                        bitCount: bitCount,
+                        size: bytesInRes,
+                        index: i
+                    });
+
+                    sizesFound.add(displayWidth);
+                }
+
+                // 3. 渲染结果
+                renderTable(entries);
+                analyzeCompatability(sizesFound);
+                
+                resultArea.classList.remove('hidden');
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        function renderTable(entries) {
+            detailsTableBody.innerHTML = '';
+            
+            entries.sort((a, b) => b.width - a.width); // 按尺寸从大到小排序
+
+            entries.forEach(entry => {
+                const row = document.createElement('tr');
+                row.className = "border-b border-gray-100 hover:bg-gray-50";
+                
+                let label = "";
+                let labelClass = "text-gray-500";
+                
+                if ([16, 32, 48].includes(entry.width)) {
+                    label = "标准尺寸 (Web)";
+                    labelClass = "text-green-600 font-semibold";
+                } else if (entry.width >= 256) {
+                    label = "高清大图";
+                    labelClass = "text-purple-600 font-semibold";
+                } else {
+                    label = "其他尺寸";
+                }
+
+                row.innerHTML = `
+                    <td class="px-6 py-4 font-medium text-gray-900">${entry.width} x ${entry.height}</td>
+                    <td class="px-6 py-4">${entry.bitCount} bit</td>
+                    <td class="px-6 py-4">${(entry.size / 1024).toFixed(2)} KB</td>
+                    <td class="px-6 py-4 ${labelClass}">${label}</td>
+                `;
+                detailsTableBody.appendChild(row);
+            });
+        }
+
+        function analyzeCompatability(sizes) {
+            const suggestions = document.getElementById('suggestionBox');
+            const statusBadge = document.getElementById('statusBadge');
+            let html = '<ul class="list-disc pl-5 space-y-1">';
+            
+            const essentialSizes = [16, 32];
+            const recommendedSizes = [48, 256];
+            
+            const missingEssentials = essentialSizes.filter(s => !sizes.has(s));
+            
+            let isPerfect = false;
+
+            if (missingEssentials.length === 0) {
+                html += '<li class="text-green-600">✅ 已包含 Web 必须的基础尺寸 (16x16, 32x32)。</li>';
+                if (sizes.has(48)) {
+                    html += '<li class="text-green-600">✅ 包含 Windows 桌面推荐尺寸 (48x48)。</li>';
+                }
+                if (sizes.has(256)) {
+                    html += '<li class="text-green-600">✅ 包含高清大图 (256x256)，适合高分屏。</li>';
+                    isPerfect = true;
+                } else {
+                    html += '<li class="text-yellow-600">⚠️ 建议添加 256x256 尺寸以支持高分辨率显示器。</li>';
+                }
+            } else {
+                html += `<li class="text-red-600">❌ 缺少关键尺寸: ${missingEssentials.map(s=>s+'x'+s).join(', ')}。这将导致浏览器显示模糊。</li>`;
+                statusBadge.className = "px-3 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-700";
+                statusBadge.innerText = "配置不全";
+            }
+
+            if (isPerfect) {
+                statusBadge.className = "px-3 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-700";
+                statusBadge.innerText = "完美配置";
+            } else if (missingEssentials.length === 0) {
+                statusBadge.className = "px-3 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-700";
+                statusBadge.innerText = "基本合格";
+            }
+
+            html += '</ul>';
+            suggestions.innerHTML = html;
+        }
+    </script>
+</body>
+</html>
