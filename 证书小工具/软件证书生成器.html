@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>纯前端 SSL 证书生成器 (Self-Signed)</title>
+    <title>纯前端 SSL 证书生成器 (含 Base64 导出)</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Vue 3 -->
@@ -34,7 +34,7 @@
         <!-- Header -->
         <header class="mb-8 text-center">
             <h1 class="text-3xl font-bold text-slate-800 mb-2">🔐 纯前端自签名证书生成器</h1>
-            <p class="text-slate-500">基于浏览器本地生成 RSA 密钥对与 X.509 证书，私钥不离机。</p>
+            <p class="text-slate-500">本地生成 RSA 密钥对、X.509 证书及 Base64 配置串</p>
         </header>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -118,7 +118,7 @@
                     :class="{'opacity-50 cursor-not-allowed': isGenerating || !form.cn || !form.password}"
                     class="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg transform transition active:scale-[0.99] flex justify-center items-center text-lg">
                     <span v-if="isGenerating" class="loader mr-3 border-white border-t-transparent"></span>
-                    <span v-if="isGenerating">正在生成密钥与证书 (请稍候)...</span>
+                    <span v-if="isGenerating">正在生成 (请稍候)...</span>
                     <span v-else>生成证书</span>
                 </button>
             </div>
@@ -144,7 +144,6 @@
                                 <span class="font-semibold text-slate-700">1. 公钥证书 (.cer)</span>
                                 <span class="text-xs bg-slate-200 px-2 py-0.5 rounded">发布用</span>
                             </div>
-                            <p class="text-xs text-slate-500 mb-2">包含公钥，供客户端安装信任。</p>
                             <button @click="downloadFile(generatedFiles.certBlob, `${safeFileName}.cer`)" class="w-full py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm rounded transition">下载 .cer</button>
                         </div>
 
@@ -153,8 +152,17 @@
                                 <span class="font-semibold text-slate-700">2. 密钥库 (.pfx)</span>
                                 <span class="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded">私密</span>
                             </div>
-                            <p class="text-xs text-slate-500 mb-2">包含私钥和公钥，用于服务器配置。</p>
                             <button @click="downloadFile(generatedFiles.pfxBlob, `${safeFileName}.pfx`)" class="w-full py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm rounded transition">下载 .pfx</button>
+                        </div>
+
+                        <!-- 新增：Base64 下载 -->
+                        <div class="p-3 bg-purple-50 rounded border border-purple-200 hover:border-purple-300 transition group">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="font-semibold text-purple-800">3. Base64 编码文件</span>
+                                <span class="text-xs bg-purple-200 text-purple-800 px-2 py-0.5 rounded">DevOps</span>
+                            </div>
+                            <p class="text-xs text-purple-600 mb-2">含 .pfx 和 .cer 的 Base64 字符串，可直接粘贴到 K8s/云平台配置。</p>
+                            <button @click="downloadFile(generatedFiles.base64Blob, `${safeFileName}_base64.txt`)" class="w-full py-1.5 bg-white border border-purple-300 hover:bg-purple-100 text-purple-800 text-sm rounded transition font-medium">下载 .txt 文本</button>
                         </div>
 
                         <div class="border-t border-slate-200 my-4"></div>
@@ -163,7 +171,6 @@
                             <div class="flex justify-between items-center mb-2">
                                 <span class="font-semibold text-blue-800">🛠 自动安装脚本</span>
                             </div>
-                            <p class="text-xs text-blue-600 mb-3">生成命令行脚本，快速将 .cer 添加到系统信任根证书中。</p>
                             <div class="grid grid-cols-2 gap-2">
                                 <button @click="downloadScript('windows')" class="py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded transition">Windows (.bat)</button>
                                 <button @click="downloadScript('unix')" class="py-1.5 bg-slate-700 hover:bg-slate-800 text-white text-xs rounded transition">Mac/Linux (.sh)</button>
@@ -192,11 +199,7 @@
 
                 const form = reactive({
                     cn: 'localhost',
-                    o: '',
-                    ou: '',
-                    l: '',
-                    s: '',
-                    c: 'CN',
+                    o: '', ou: '', l: '', s: '', c: 'CN',
                     days: 365,
                     keySize: 2048,
                     hashAlg: 'sha256',
@@ -204,14 +207,9 @@
                     password: 'changeit'
                 });
 
-                const addLog = (msg) => {
-                    logs.value.push(msg);
-                    // Scroll to bottom logic could go here
-                };
+                const addLog = (msg) => logs.value.push(msg);
 
-                const safeFileName = computed(() => {
-                    return form.cn.replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'certificate';
-                });
+                const safeFileName = computed(() => form.cn.replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'certificate');
 
                 const generateCertificate = async () => {
                     if (!form.cn || !form.password) {
@@ -224,20 +222,14 @@
                     generatedFiles.value = null;
                     addLog("开始任务...");
 
-                    // 使用 setTimeout 让 UI 有机会渲染 Loading 状态
                     setTimeout(async () => {
                         try {
                             const pki = forge.pki;
 
                             // 1. 生成密钥对
-                            addLog(`正在生成 ${form.keySize}位 RSA 密钥对 (这可能需要几秒钟)...`);
-                            
-                            // 使用 Promise 包装 forge 的回调风格
+                            addLog(`正在生成 ${form.keySize}位 RSA 密钥对...`);
                             const keyPair = await new Promise((resolve, reject) => {
-                                pki.rsa.generateKeyPair({ bits: form.keySize, workers: 2 }, (err, keypair) => {
-                                    if (err) reject(err);
-                                    else resolve(keypair);
-                                });
+                                pki.rsa.generateKeyPair({ bits: form.keySize, workers: 2 }, (err, keypair) => err ? reject(err) : resolve(keypair));
                             });
                             addLog("密钥对生成成功!");
 
@@ -245,16 +237,11 @@
                             addLog("正在构建 X.509 证书...");
                             const cert = pki.createCertificate();
                             cert.publicKey = keyPair.publicKey;
-                            
-                            // 序列号
                             cert.serialNumber = Math.floor(Math.random() * 100000) + ''; 
-                            
-                            // 有效期
                             cert.validity.notBefore = new Date();
                             cert.validity.notAfter = new Date();
                             cert.validity.notAfter.setDate(cert.validity.notBefore.getDate() + parseInt(form.days));
 
-                            // 设置主体和颁发者 (自签名则相同)
                             const attrs = [
                                 { name: 'commonName', value: form.cn },
                                 { name: 'countryName', value: form.c || 'CN' }
@@ -267,39 +254,14 @@
                             cert.setSubject(attrs);
                             cert.setIssuer(attrs);
 
-                            // 设置扩展
                             cert.setExtensions([
-                                {
-                                    name: 'basicConstraints',
-                                    cA: true // 设置为 CA 才能被导入为受信任的根证书
-                                },
-                                {
-                                    name: 'keyUsage',
-                                    keyCertSign: true,
-                                    digitalSignature: true,
-                                    nonRepudiation: true,
-                                    keyEncipherment: true,
-                                    dataEncipherment: true
-                                },
-                                {
-                                    name: 'extKeyUsage',
-                                    serverAuth: true,
-                                    clientAuth: true,
-                                    codeSigning: true,
-                                    emailProtection: true,
-                                    timeStamping: true
-                                },
-                                {
-                                    name: 'subjectAltName',
-                                    altNames: [{
-                                        type: 2, // DNS
-                                        value: form.cn
-                                    }]
-                                }
+                                { name: 'basicConstraints', cA: true },
+                                { name: 'keyUsage', keyCertSign: true, digitalSignature: true, nonRepudiation: true, keyEncipherment: true, dataEncipherment: true },
+                                { name: 'extKeyUsage', serverAuth: true, clientAuth: true, codeSigning: true, emailProtection: true, timeStamping: true },
+                                { name: 'subjectAltName', altNames: [{ type: 2, value: form.cn }] }
                             ]);
 
                             // 3. 签名
-                            addLog(`使用 ${form.hashAlg} 进行签名...`);
                             cert.sign(keyPair.privateKey, forge.md.sha256.create());
                             addLog("证书签名完成。");
 
@@ -310,29 +272,41 @@
                             // 5. 导出 PFX (PKCS#12)
                             addLog("正在打包 PFX 容器...");
                             const p12Asn1 = forge.pkcs12.toPkcs12Asn1(
-                                keyPair.privateKey, 
-                                [cert], 
-                                form.password,
-                                {
-                                    friendlyName: form.friendlyName || form.cn,
-                                    algorithm: '3des' // 兼容性较好的算法
-                                }
+                                keyPair.privateKey, [cert], form.password,
+                                { friendlyName: form.friendlyName || form.cn, algorithm: '3des' }
                             );
                             const p12Der = forge.asn1.toDer(p12Asn1).getBytes();
-                            
-                            // 将 binary string 转换为 Uint8Array 以放入 Blob
                             const p12Arr = new Uint8Array(p12Der.length);
-                            for(let i=0; i<p12Der.length; i++) {
-                                p12Arr[i] = p12Der.charCodeAt(i);
-                            }
+                            for(let i=0; i<p12Der.length; i++) p12Arr[i] = p12Der.charCodeAt(i);
                             const pfxBlob = new Blob([p12Arr], { type: 'application/x-pkcs12' });
 
-                            addLog("全部完成！请下载文件。");
+                            // 6. 生成 Base64 文本文件 (新增逻辑)
+                            addLog("正在生成 Base64 字符串...");
+                            const pfxBase64 = forge.util.encode64(p12Der); // 将二进制 PFX 转为 Base64
+                            const cerBase64 = window.btoa(pem); // 将 PEM 文本再次转为 Base64 (模拟文件流)
                             
-                            generatedFiles.value = {
-                                certBlob,
-                                pfxBlob
-                            };
+                            // 构建用户可读的 Base64 说明文档
+                            const base64Content = `文件名: ${safeFileName.value}
+生成时间: ${new Date().toLocaleString()}
+
+========================================================================
+[PFX Base64 字符串]
+用途：通常用于 Kubernetes Secret (pkcs12)、Azure SSL 配置、Tomcat server.xml 等
+注意：包含私钥，请妥善保管！
+========================================================================
+${pfxBase64}
+
+
+========================================================================
+[CER (PEM) Base64 字符串]
+用途：通常用于 API 传输、JSON 载荷中包含证书文件内容的场景
+========================================================================
+${cerBase64}
+`;
+                            const base64Blob = new Blob([base64Content], { type: 'text/plain' });
+
+                            addLog("全部完成！请下载文件。");
+                            generatedFiles.value = { certBlob, pfxBlob, base64Blob };
 
                         } catch (e) {
                             console.error(e);
@@ -364,67 +338,24 @@
                         scriptName = `install_${safeFileName.value}.bat`;
                         content = `@echo off
 echo Installing Certificate ${filename} to Trusted Root...
-echo Please accept the UAC prompt if requested.
+certutil -user -addstore "Root" "%~dp0${filename}"
 echo.
-
-:: Check for Administrator privileges
-net session >nul 2>&1
-if %errorLevel% == 0 (
-    echo Admin privileges confirmed.
-    certutil -addstore -f "Root" "%~dp0${filename}"
-) else (
-    echo Requesting Admin privileges...
-    :: Add to CurrentUser Root if no Admin, or advise user to run as Admin
-    :: Here we try CurrentUser first which often doesn't need full Admin for local trust in some contexts, 
-    :: but for System-wide trust 'Root' usually needs Admin.
-    :: Let's stick to the standard convenient command:
-    certutil -user -addstore "Root" "%~dp0${filename}"
-)
-
-echo.
-pause
-`;
+pause`;
                     } else {
                         scriptName = `install_${safeFileName.value}.sh`;
                         content = `#!/bin/bash
 CERT_FILE="./${filename}"
-
-if [ ! -f "$CERT_FILE" ]; then
-    echo "Error: $CERT_FILE not found in current directory."
-    exit 1
-fi
-
-echo "Installing $CERT_FILE..."
-
-# Detect OS
+if [ ! -f "$CERT_FILE" ]; then echo "Error: $CERT_FILE not found"; exit 1; fi
 if [[ "$OSTYPE" == "darwin"* ]]; then
-    # macOS
-    echo "Detected macOS. Adding to System Keychain (requires sudo)..."
     sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$CERT_FILE"
 else
-    # Linux (Debian/Ubuntu/CentOS logic generic)
-    echo "Detected Linux."
-    echo "Please copy $CERT_FILE to your ca-certificates directory manually or run:"
-    echo "sudo cp $CERT_FILE /usr/local/share/ca-certificates/${safeFileName.value}.crt"
-    echo "sudo update-ca-certificates"
-fi
-`;
+    echo "Linux: Copy to ca-certificates and update."
+fi`;
                     }
-
-                    const blob = new Blob([content], { type: 'text/plain' });
-                    downloadFile(blob, scriptName);
+                    downloadFile(new Blob([content], { type: 'text/plain' }), scriptName);
                 };
 
-                return {
-                    form,
-                    isGenerating,
-                    logs,
-                    generatedFiles,
-                    safeFileName,
-                    generateCertificate,
-                    downloadFile,
-                    downloadScript
-                };
+                return { form, isGenerating, logs, generatedFiles, safeFileName, generateCertificate, downloadFile, downloadScript };
             }
         }).mount('#app');
     </script>
